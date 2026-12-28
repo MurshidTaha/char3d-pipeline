@@ -1,43 +1,48 @@
-"""
-Upscaling stage.
-
-Texture upscale reuses your existing Real-ESRGAN setup from Phase 1 (per spec —
-don't reinvent this, just point it at the new texture maps). Mesh
-remesh/subdivision is optional and only relevant for close-up shot use.
-"""
+"""CPU texture preparation and optional Blender subdivision."""
 
 from pathlib import Path
+import os
+import shutil
+import subprocess
+
+from PIL import Image
 
 
-def upscale_textures(texture_paths: list[Path], output_dir: Path, target: str = "4k") -> list[Path]:
+def upscale_textures(texture_paths: list[Path], output_dir: Path, target: str = '4k') -> list[Path]:
+    """Resize the longest texture edge to the requested size using Lanczos.
+
+    Preserves aspect ratio and alpha. This is a CPU resampling fallback;
+    neural super-resolution requires a separately configured model.
     """
-    Runs each texture through Real-ESRGAN.
-
-    TODO: import your existing Phase 1 Real-ESRGAN wrapper here instead of
-    reimplementing — e.g.:
-        from phase1.upscale import run_realesrgan
-    """
+    resolutions = {'1k': 1024, '2k': 2048, '4k': 4096, '8k': 8192}
+    if target not in resolutions:
+        raise ValueError(f'Unsupported texture resolution: {target}')
     output_dir.mkdir(parents=True, exist_ok=True)
-    upscaled = []
-    for tex_path in texture_paths:
-        out_name = f"{tex_path.stem}_{target}{tex_path.suffix}"
-        out_path = output_dir / out_name
-        # run_realesrgan(input_path=tex_path, output_path=out_path, scale=4)
-        upscaled.append(out_path)
-    return upscaled
+    results = []
+    for index, texture_path in enumerate(texture_paths, 1):
+        texture_path = Path(texture_path)
+        output = output_dir / f'{index:03d}_{texture_path.stem}_{target}.png'
+        with Image.open(texture_path) as texture:
+            texture.load()
+            edge = max(texture.size)
+            if edge < resolutions[target]:
+                scale = resolutions[target] / edge
+                texture = texture.resize(tuple(max(1, round(length * scale)) for length in texture.size), Image.Resampling.LANCZOS)
+            texture.save(output, format='PNG')
+        results.append(output)
+    return results
 
 
 def remesh_if_needed(mesh_path: Path, output_dir: Path, force: bool = False) -> Path:
-    """
-    Optional subdivision/remesh pass for low-poly backend output when the
-    target use is close-up shots (per spec). Off by default — only run when
-    the caller explicitly requests it, since it adds real processing time.
-    """
     if not force:
         return mesh_path
-
+    blender = os.environ.get('BLENDER_PATH') or shutil.which('blender')
+    if not blender:
+        raise RuntimeError('Optional mesh subdivision requires Blender on PATH or BLENDER_PATH.')
     output_dir.mkdir(parents=True, exist_ok=True)
-    remeshed_path = output_dir / f"{mesh_path.stem}_remeshed{mesh_path.suffix}"
-    # TODO: Blender headless subdivision surface modifier pass, e.g.:
-    #   blender --background --python remesh.py -- --in mesh_path --out remeshed_path
-    return remeshed_path
+    destination = output_dir / f'{mesh_path.stem}_remeshed.glb'
+    script = Path(__file__).parent / 'blender_scripts' / 'subdivide.py'
+    subprocess.run([blender, '--background', '--python', str(script), '--', str(mesh_path), str(destination)], check=True, timeout=600)
+    if not destination.is_file() or destination.stat().st_size == 0:
+        raise RuntimeError('Blender did not produce the subdivided mesh.')
+    return destination

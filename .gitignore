@@ -1,0 +1,9 @@
+# Local generated data
+__pycache__/
+*.pyc
+storage/
+.env
+*.pem
+*.key
+*.pth
+*.safetensors

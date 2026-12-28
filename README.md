@@ -106,3 +106,6 @@ The API can now start without importing GPU-specific generators until a job sele
     python -m unittest test_api
 
 TripoSR has a model inference implementation in the existing source, but real GPU generation, Blender rigging and the remaining external model integrations need their runtime dependencies and live verification. Developed by Muhammad Taha.
+
+## Local CPU texture verification
+Developed by Muhammad Taha. The texture preparation stage now writes actual PNG files with aspect ratio and alpha preserved using Pillow Lanczos resizing, which is a CPU fallback. It no longer returns nonexistent placeholder paths. Optional Blender subdivision now invokes a dedicated script and checks that a GLB was created. The API validation and actual CPU texture-resize tests pass (python -m unittest test_api test_upscaling). Blender and GPU-backed model generation were not exercised on this machine, so complete image-to-rigged-3D generation remains unverified.
