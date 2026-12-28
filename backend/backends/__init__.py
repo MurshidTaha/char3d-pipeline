@@ -6,16 +6,13 @@ selected backend on demand, unload after job completion. This manager
 enforces that — it guarantees at most one backend is loaded at a time.
 """
 
-from .charactergen import CharacterGenBackend
-from .triposr import TripoSRBackend
-from .instantmesh import InstantMeshBackend
-from .trellis import TRELLISBackend
+from importlib import import_module
 
 _REGISTRY = {
-    "charactergen": CharacterGenBackend,
-    "triposr": TripoSRBackend,
-    "instantmesh": InstantMeshBackend,
-    "trellis": TRELLISBackend,
+    "charactergen": ("charactergen", "CharacterGenBackend"),
+    "triposr": ("triposr", "TripoSRBackend"),
+    "instantmesh": ("instantmesh", "InstantMeshBackend"),
+    "trellis": ("trellis", "TRELLISBackend"),
 }
 
 
@@ -35,11 +32,17 @@ class BackendManager:
             self.unload_current()
 
         if backend_name not in self._instances:
-            self._instances[backend_name] = _REGISTRY[backend_name]()
+            module, class_name = _REGISTRY[backend_name]
+            backend_class = getattr(import_module(f'{__name__}.{module}'), class_name)
+            self._instances[backend_name] = backend_class()
 
         instance = self._instances[backend_name]
-        instance.load()
         self._current_loaded = backend_name
+        try:
+            instance.load()
+        except Exception:
+            self.unload_current()
+            raise
         return instance
 
     def unload_current(self):

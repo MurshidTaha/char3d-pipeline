@@ -9,6 +9,9 @@ scale — no need for Celery/Redis/etc.
 import threading
 import queue
 import traceback
+import hashlib
+import json
+import zipfile
 from pathlib import Path
 
 from .models import Job, JobStatus
@@ -52,7 +55,12 @@ def _worker_loop():
             job.error = f"{e}\n{traceback.format_exc()}"
             job.log_line(f"❌ Failed: {e}")
         finally:
-            _job_queue.task_done()
+            try:
+                backend_manager.unload_current()
+            except Exception as exc:
+                job.log_line(f'Backend cleanup failed: {exc}')
+            finally:
+                _job_queue.task_done()
 
 
 def _process_job(job: Job):
@@ -74,11 +82,17 @@ def _process_job(job: Job):
     # --- Cache check ---
     ref_image_path = Path(job.reference_image_path)
     image_hash = cache.hash_image(ref_image_path)
-    key = cache.cache_key(image_hash, req.organism_type.value, req.style_mode.value, backend_name)
+    request_digest = hashlib.sha256(json.dumps(req.model_dump(mode='json'), sort_keys=True).encode()).hexdigest()
+    key = cache.cache_key(image_hash, req.organism_type.value, req.style_mode.value, backend_name) + ':' + request_digest
     cached_zip = cache.lookup(key)
     if cached_zip:
         job.cache_hit = True
         job.output_zip_path = cached_zip
+        with zipfile.ZipFile(cached_zip) as archive:
+            if 'mesh.glb' in archive.namelist():
+                preview = work_dir / 'mesh.glb'
+                preview.write_bytes(archive.read('mesh.glb'))
+                job.output_glb_path = str(preview)
         job.status = JobStatus.complete
         job.log_line("✅ Cache hit — reusing previously generated package, skipping full pipeline")
         return

@@ -18,6 +18,9 @@ Endpoints:
 import shutil
 import zipfile
 import tempfile
+import io
+from PIL import Image, UnidentifiedImageError
+from pydantic import ValidationError
 from pathlib import Path
 
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException
@@ -44,10 +47,26 @@ UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
 
 
 def _save_upload(job_id: str, upload: UploadFile) -> Path:
-    dest = UPLOADS_DIR / f"{job_id}_{upload.filename}"
-    with open(dest, "wb") as f:
-        shutil.copyfileobj(upload.file, f)
+    raw = upload.file.read(20 * 1024 * 1024 + 1)
+    if len(raw) > 20 * 1024 * 1024:
+        raise HTTPException(413, "Reference image exceeds 20 MB.")
+    dest = UPLOADS_DIR / f"{job_id}.png"
+    try:
+        with Image.open(io.BytesIO(raw)) as image:
+            if image.width * image.height > 20_000_000:
+                raise HTTPException(413, "Reference image exceeds 20 megapixels.")
+            image.convert("RGBA").save(dest, "PNG")
+    except (UnidentifiedImageError, OSError, Image.DecompressionBombError):
+        dest.unlink(missing_ok=True)
+        raise HTTPException(422, "Provide a valid image.")
     return dest
+
+
+def make_request(**fields):
+    try:
+        return GenerationRequest(**fields)
+    except ValidationError as exc:
+        raise HTTPException(422, "Invalid character name or request.") from exc
 
 
 @app.post("/jobs")
@@ -61,7 +80,7 @@ async def submit_job(
     quick_preview: bool = Form(False),
     reference_image: UploadFile = File(...),
 ):
-    req = GenerationRequest(
+    req = make_request(
         character_name=character_name,
         character_description=character_description,
         organism_type=organism_type,
@@ -97,22 +116,30 @@ async def submit_batch(
     if len(lengths) != 1:
         raise HTTPException(400, "All batch fields must have the same length (one entry per character).")
 
-    job_ids = []
-    for name, desc, organism, style, image in zip(
-        character_names, character_descriptions, organism_types, style_modes, reference_images
-    ):
-        req = GenerationRequest(
-            character_name=name,
-            character_description=desc,
-            organism_type=organism,
-            style_mode=style,
-        )
-        job = Job(request=req)
-        job.reference_image_path = str(_save_upload(job.job_id, image))
-        worker.enqueue_job(job)
-        job_ids.append(job.job_id)
+    if not character_names or len(character_names)>20:
+        raise HTTPException(400, 'Submit between 1 and 20 characters.')
+    jobs = []
+    try:
+        for name, desc, organism, style, image in zip(
+            character_names, character_descriptions, organism_types, style_modes, reference_images
+        ):
+            req = make_request(
+                character_name=name,
+                character_description=desc,
+                organism_type=organism,
+                style_mode=style,
+            )
+            job = Job(request=req)
+            job.reference_image_path = str(_save_upload(job.job_id, image))
+            jobs.append(job)
+    except Exception:
+        for job in jobs:
+            Path(job.reference_image_path).unlink(missing_ok=True)
+        raise
 
-    return {"job_ids": job_ids}
+    for job in jobs:
+        worker.enqueue_job(job)
+    return {"job_ids": [job.job_id for job in jobs]}
 
 
 @app.get("/jobs/{job_id}")

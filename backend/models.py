@@ -1,6 +1,6 @@
 from enum import Enum
 from typing import Optional
-from pydantic import BaseModel, Field, computed_field
+from pydantic import BaseModel, Field, computed_field, field_validator
 import uuid
 import time
 
@@ -59,7 +59,17 @@ STAGE_PROGRESS: dict[str, int] = {
 
 class GenerationRequest(BaseModel):
     character_name: str
-    character_description: str
+    character_description: str = Field(max_length=4000)
+
+    @field_validator('character_name')
+    @classmethod
+    def safe_character_name(cls, value):
+        value = value.strip()
+        if not value or len(value) > 80 or value in ('.', '..') or value.endswith('.') or any(c in value for c in '/\\:*?"<>|') or any(ord(c)<32 for c in value):
+            raise ValueError('Use a valid character name (up to 80 characters).')
+        if value.split('.')[0].upper() in {'CON','PRN','AUX','NUL',*[f'COM{i}' for i in range(1,10)],*[f'LPT{i}' for i in range(1,10)]}:
+            raise ValueError('Reserved character name.')
+        return value
     organism_type: OrganismType
     style_mode: StyleMode
     pose_hint: PoseHint = PoseHint.auto

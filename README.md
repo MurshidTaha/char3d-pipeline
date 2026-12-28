@@ -98,3 +98,11 @@ char3d_tool/
 └── frontend/
     └── index.html        single-page form + progress polling + download
 ```
+
+## Local API verification
+
+The API can now start without importing GPU-specific generators until a job selects one. The upload endpoint validates the image, size and character name before queuing work. A controlled API regression test verifies accepted and rejected uploads without invoking inference.
+
+    python -m unittest test_api
+
+TripoSR has a model inference implementation in the existing source, but real GPU generation, Blender rigging and the remaining external model integrations need their runtime dependencies and live verification. Developed by Muhammad Taha.
