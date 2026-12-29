@@ -36,7 +36,7 @@ def upscale_textures(texture_paths: list[Path], output_dir: Path, target: str = 
 def remesh_if_needed(mesh_path: Path, output_dir: Path, force: bool = False) -> Path:
     if not force:
         return mesh_path
-    blender = os.environ.get('BLENDER_PATH') or shutil.which('blender')
+    blender = os.environ.get('BLENDER_PATH') or os.environ.get('BLENDER_EXECUTABLE') or shutil.which('blender')
     if not blender:
         raise RuntimeError('Optional mesh subdivision requires Blender on PATH or BLENDER_PATH.')
     output_dir.mkdir(parents=True, exist_ok=True)

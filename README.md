@@ -109,3 +109,6 @@ TripoSR has a model inference implementation in the existing source, but real GP
 
 ## Local CPU texture verification
 Developed by Muhammad Taha. The texture preparation stage now writes actual PNG files with aspect ratio and alpha preserved using Pillow Lanczos resizing, which is a CPU fallback. It no longer returns nonexistent placeholder paths. Optional Blender subdivision now invokes a dedicated script and checks that a GLB was created. The API validation and actual CPU texture-resize tests pass (python -m unittest test_api test_upscaling). Blender and GPU-backed model generation were not exercised on this machine, so complete image-to-rigged-3D generation remains unverified.
+
+## Actual Blender verification
+The public source was exercised on a free Linux CPU notebook with Blender 4.3.2 and synthetic humanoid mesh geometry. Actual subdivision generated a 1,666,624-byte GLB and the auto-rigger generated a 315,628-byte FBX with a valid 20-bone hierarchy. To repeat, install trimesh, set BLENDER_EXECUTABLE to a compatible Blender executable, and run python -m unittest test_blender_integration. GPU inference is a separate test and has not yet been verified.

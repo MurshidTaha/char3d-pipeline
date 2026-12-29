@@ -143,6 +143,9 @@ def upload_and_rig(mesh_path: Path, output_dir: Path, source_pose: str) -> RigRe
     if report.get("error"):
         raise RiggingToolError(f"auto_rig.py failed on {mesh_path}: {report['error']}")
 
+    if proc.returncode != 0 or not rigged_path.is_file() or rigged_path.stat().st_size == 0:
+        raise RiggingToolError(f"Blender did not produce a valid FBX (exit {proc.returncode}).")
+
     return RigResult(
         rigged_fbx_path=rigged_path,
         bone_count=report["bone_count"],
