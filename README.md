@@ -112,3 +112,6 @@ Developed by Muhammad Taha. The texture preparation stage now writes actual PNG 
 
 ## Actual Blender verification
 The public source was exercised on a free Linux CPU notebook with Blender 4.3.2 and synthetic humanoid mesh geometry. Actual subdivision generated a 1,666,624-byte GLB and the auto-rigger generated a 315,628-byte FBX with a valid 20-bone hierarchy. To repeat, install trimesh, set BLENDER_EXECUTABLE to a compatible Blender executable, and run python -m unittest test_blender_integration. GPU inference is a separate test and has not yet been verified.
+
+### Optional CPU isosurface fallback
+TripoSR's neural model remains GPU-accelerated. If the upstream torchmcubes extension fails to compile, install scikit-image and explicitly run python -c "from pathlib import Path; from backend.backends.triposr_surface import enable_cpu_surface; enable_cpu_surface(Path('TripoSR'))" from the project root. This patches only the local upstream checkout's isosurface import and uses real CPU marching cubes with TripoSR's expected coordinate order. The asymmetric synthetic-volume test and idempotent setup test passed with Python 3.13. Run python -m unittest test_triposr_surface to repeat.
