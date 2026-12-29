@@ -8,7 +8,6 @@ import gc
 from pathlib import Path
 import torch
 from PIL import Image
-import rembg
 
 # Dynamically add the cloned TripoSR repo to Python's path so it can be imported
 triposr_path = Path("/kaggle/working/char3d-pipeline/TripoSR")
@@ -41,6 +40,7 @@ class TripoSRBackend(Backend3DGenerator):
         # Lower chunk size prevents VRAM spikes on the T4 GPU during rendering
         self._model.renderer.set_chunk_size(8192)
         self._model.to("cuda:0")
+        self._model.eval()
         
         self._loaded = True
 
@@ -67,8 +67,9 @@ class TripoSRBackend(Backend3DGenerator):
         
         # TripoSR requires a cleanly cropped foreground with no background
         print("Removing background and centering subject...")
-        session = rembg.new_session()
-        image = remove_background(image, session)
+        image = remove_background(image)
+        if image.getchannel("A").getextrema()[1] == 0:
+            raise ValueError("Reference image has no visible foreground.")
         image = resize_foreground(image, 0.85)
 
         # remove_background/resize_foreground both return RGBA (alpha marks
