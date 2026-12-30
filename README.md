@@ -115,3 +115,7 @@ The public source was exercised on a free Linux CPU notebook with Blender 4.3.2 
 
 ### Optional CPU isosurface fallback
 TripoSR's neural model remains GPU-accelerated. If the upstream torchmcubes extension fails to compile, install scikit-image and explicitly run python -c "from pathlib import Path; from backend.backends.triposr_surface import enable_cpu_surface; enable_cpu_surface(Path('TripoSR'))" from the project root. This patches only the local upstream checkout's isosurface import and uses real CPU marching cubes with TripoSR's expected coordinate order. The asymmetric synthetic-volume test and idempotent setup test passed with Python 3.13. Run python -m unittest test_triposr_surface to repeat.
+
+## Hosted portfolio interface
+
+Open https://char3d-pipeline.vercel.app to inspect the synthetic GLB fixture, load your own local GLB, or connect a running Char3D GPU API. Enter the backend HTTPS URL and select Connect. The browser verifies `/health` before enabling generation. A localhost HTTP address also works for local testing. The sample is the synthetic humanoid geometry used for pipeline verification; it is not a neural inference result. The site hosts only the browser interface. A GPU-enabled backend and Blender are required for the full pipeline, and GPU inference verification is still pending.
